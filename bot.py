@@ -16,6 +16,8 @@
 
 Локальна перевірка без Telegram:  python bot.py --dry
 """
+import hashlib
+import hmac
 import html
 import json
 import os
@@ -36,7 +38,7 @@ except Exception:                       # Windows без пакета tzdata —
 
 SITE = "https://cherkasyoblenergo.com"
 API = "https://cabinet.cherkasyoblenergo.com/api_new/disconn.php"
-ADDRESS = os.environ.get("ADDRESS") or "с. Шрамківка, вул. Поштова, 5"
+ADDRESS = os.environ.get("ADDRESS") or "с. Шрамківка"     # канал публічний: без вулиці й номера будинку
 STATE_FILE = os.environ.get("STATE_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
 REMIND_MIN = 35        # ~30 хв: cron раз на 10 хв, тож перший запуск у вікні 25–35 хв до початку
 STALE_H = 3            # сайт мовчить довше — попередження в статусі
@@ -437,6 +439,14 @@ def main():
     except Exception:
         st = {}
     st["alive"] = now.strftime("%Y-%m")   # раз на місяць коміт: GitHub вимикає cron через 60 днів тиші
+
+    # Змінився TG_CHAT (напр., особистий чат → канал): номер старого закріпленого там чужий.
+    # У state.json (репозиторій публічний) — лише HMAC, а не id чату.
+    if not DRY:
+        tag = hmac.new(TOKEN.encode(), CHAT.encode(), hashlib.sha256).hexdigest()[:12]
+        if st.get("chat", tag) != tag:
+            st.pop("pin_id", None)
+        st["chat"] = tag
 
     try:
         data = fetch(now)
