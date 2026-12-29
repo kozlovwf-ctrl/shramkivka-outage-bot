@@ -468,16 +468,16 @@ def main():
     changed = "future" in st and fut != prev
     st["future"] = fut
 
+    night = now.hour >= 23 or now.hour < 7      # уночі всі повідомлення без звуку
     if changed or not st.get("pin_id") or os.environ.get("REPOST") == "true":
         ok = post_status(st, text)
         if changed and ok:
-            send("🗓 <b>Графік змінився</b>\nНовий графік — вище ⬆️")
+            send("🗓 <b>Графік змінився</b>\nНовий графік — вище ⬆️", silent=night)
     else:
         edit_status(st, text)
     st["body"] = body
 
     # ⏰ Нагадування
-    night = now.hour >= 23 or now.hour < 7
     reminded = [x for x in st.get("reminded", []) if datetime.fromisoformat(x) > now - timedelta(days=2)]
     for kind, lst in data["plan"].items():
         for s, e in lst:
