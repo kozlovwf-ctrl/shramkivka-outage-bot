@@ -217,7 +217,9 @@ def fetch(now):
             else:                                    # «Застосовано»: вимкнули, початок фактичний
                 data["plan"][kind].append((s, e))
                 if kind == KIND_GPV:
-                    data["facts"].append((s, e, "active"))
+                    print(f"Запис «{st}»: {s:%d.%m %H:%M} – {e:%d.%m %H:%M}")
+                    if s <= now:         # 29.12 о 23:10 сайт уже віддавав початок 23:52 — це ще не факт
+                        data["facts"].append((s, e, "active"))
     data["done"] = merge(data["done"])
     for k in data["plan"]:
         data["plan"][k] = merge(data["plan"][k])
@@ -269,7 +271,9 @@ def day_lines(day, data, now):
             if s.date() != day:
                 continue
             f = fact_for(s, e, data["facts"])
-            if f and f[2] == "active" and now < e + timedelta(minutes=30):
+            # вимкнули раніше графіка — теж «ЗАРАЗ», але не наступний проміжок, поки триває попередній
+            started = s <= now or not any(a <= now < b for a, b in data["plan"][KIND_GPV])
+            if f and f[2] == "active" and started and now < e + timedelta(minutes=30):
                 lines.append(slot_line(s, e, now, now_off=True))
             else:
                 lines.append(slot_line(s, e, now, done=bool(f and f[2] == "done")))
@@ -319,7 +323,7 @@ def status_body(data, now):
     active = [f for f in data["facts"] if f[2] == "active" and now < f[1] + timedelta(minutes=30)]
     if data["official"]:   # записи за рахунком містять і чужу чергу (5.1) — лише ті, що збігаються з нашим графіком
         active = [f for f in active if any(fact_for(s, e, [f]) for s, e in data["plan"][KIND_GPV])]
-    cur = [(s, e) for s, e in allplan if s <= now < e]
+    cur = [(s, e) for s, e in merge(allplan) if s <= now < e]      # 23:00–00:00 + 00:00–01:00 = до 01:00
     if active or cur:
         end = max([e for _, e in cur] or [active[0][1]])
         t = "❌ <b>ЗАРАЗ СВІТЛА НЕМАЄ</b>\n"
@@ -480,7 +484,7 @@ def main():
     # ⏰ Нагадування
     reminded = [x for x in st.get("reminded", []) if datetime.fromisoformat(x) > now - timedelta(days=2)]
     for kind, lst in data["plan"].items():
-        for s, e in lst:
+        for s, e in merge(lst):       # через північ — одне вимкнення й одне нагадування
             left = (s - now).total_seconds() / 60
             if 0 < left <= REMIND_MIN and s.isoformat() not in reminded:
                 title = "" if kind == KIND_GPV else f"\n{KIND_TITLE[kind]}"
